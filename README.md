@@ -18,6 +18,14 @@ Open [final_project.ino](firmware/final_project/final_project.ino) for the AP bu
 2. Select **ESP32S2 Dev Module** in Arduino IDE. The robot uses 8 MB flash, the default 8 MB partition scheme, and enabled PSRAM. Install **Adafruit VL53L0X** and its dependencies, then verify the sketch.
 3. After upload, connect to the configured hotspot (default SSID `MEAM5100_Team2`). Open [the driving page](http://192.168.4.1/) or [Vive sampling](http://192.168.4.1/vive-collect).
 
+### Vive field calibration
+
+**Calibrated points:** 1, 2, 3, 4, and 7. **Pending:** 5 and 6.
+
+The hand-drawn arrows show the route around the field. Point 7 is directly beneath the Vive base station and serves as the reference point.
+
+![Team 2’s hand-drawn Vive calibration map with numbered field locations and arrows showing the route](docs/vive-field-map.jpg)
+
 ### Standalone diagnostics
 
 Each diagnostic is a separate Arduino sketch. Uploading one replaces the running driving firmware. Open Serial Monitor at **115200 baud**.
