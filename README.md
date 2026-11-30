@@ -33,7 +33,7 @@ The cause of each issue is still under investigation.
 
 The hand-drawn arrows show the route around the field. Point 7 is directly beneath the Vive base station and serves as the reference point.
 
-![Team 2’s hand-drawn Vive calibration map with numbered field locations and arrows showing the route](docs/vive-field-map.jpg)
+![Team 2’s hand-drawn Vive calibration map with numbered field locations and arrows showing the route](docs/vive-field-map-points-1-7.jpg)
 
 ### Standalone diagnostics
 
