@@ -18,6 +18,15 @@ Open [final_project.ino](firmware/final_project/final_project.ino) for the AP bu
 2. Select **ESP32S2 Dev Module** in Arduino IDE. The robot uses 8 MB flash, the default 8 MB partition scheme, and enabled PSRAM. Install **Adafruit VL53L0X** and its dependencies, then verify the sketch.
 3. After upload, connect to the configured hotspot (default SSID `MEAM5100_Team2`). Open [the driving page](http://192.168.4.1/) or [Vive sampling](http://192.168.4.1/vive-collect).
 
+### Hardware issues observed on November 29, 2026
+
+The third ToF sensor and the Vive receiver were both working normally before 6 p.m. on November 29. A video from that working session was shared in the team chat.
+
+- **Third ToF sensor:** The third sensor has stopped providing distance readings.
+- **Vive tracking:** At the robot’s normal mounting height near the field edge, position readings are now intermittent or absent. Raising the receiver at the same location and keeping its orientation fixed gives stable X/Y readings.
+
+The cause of each issue is still under investigation.
+
 ### Vive field calibration
 
 **Calibrated points:** 1, 2, 3, 4, and 7. **Pending:** 5 and 6.
