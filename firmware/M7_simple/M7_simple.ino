@@ -156,7 +156,7 @@ input{width:100%}#state{white-space:pre-wrap;background:#f1f1f1;padding:12px}
 <button data-dir="B">Backward</button><span></span></div>
 <p>Hold a direction button to drive. Release to stop.</p>
 <p>Xbox left stick: press down (L3) = Enable control; up / down / left / right = Forward / Backward / Turn left / Turn right, released = stop.
-Buttons unused. Duty from the slider.<br><strong id="pad">Waiting for controller</strong></p>
+Buttons: see the controller map at the bottom of this page. Duty from the slider.<br><strong id="pad">Waiting for controller</strong></p>
 <select id="route" aria-label="Reverse start route"><option value="lap">Simple right wall</option></select>
 <button id="lap" disabled>Start selected route</button>
 <span id="lapState">Idle</span>
@@ -197,6 +197,43 @@ On the board GPIO8 is limited to −90…−30° and GPIO3 to −90…0°.</p>
 <pre id="state">Waiting for board state...</pre>
 <p class="note">Manual turns pivot in place with the wheels spinning in opposite directions.
 After a timeout or STOP, explicitly enable control again. Use one controller tab only.</p>
+<h3>Xbox controller map</h3>
+<svg viewBox="0 76 600 292" width="100%" role="img" aria-label="Xbox controller map: LT GPIO9 +90, LB GPIO9 -90, RT GPIO11 +90, RB GPIO11 -90, Y lift 0, A lift -90, X grip -90, B grip -30 hold, left stick drive, L3 enable, R3 release grip" font-family="Arial,sans-serif" font-size="13">
+<g fill="none" stroke="#999">
+<path d="M150,94H170M150,126H160M450,94H430M450,126H440M188,185H80M80,224L196,201M410,156L485,148M433,180L485,170M411,210L485,214M377,196L380,236H485M345,257V340M255,252V320"/>
+</g>
+<rect x="170" y="88" width="60" height="28" rx="8" fill="#ccc" stroke="#555"/>
+<rect x="370" y="88" width="60" height="28" rx="8" fill="#ccc" stroke="#555"/>
+<rect x="160" y="120" width="80" height="12" rx="6" fill="#ddd" stroke="#555"/>
+<rect x="360" y="120" width="80" height="12" rx="6" fill="#ddd" stroke="#555"/>
+<path d="M190,140Q300,120 410,140Q460,148 472,200L495,290Q502,325 470,328Q445,330 428,300L400,260Q300,248 200,260L172,300Q155,330 130,328Q98,325 105,290L128,200Q140,148 190,140Z" fill="#eee" stroke="#555" stroke-width="2"/>
+<circle cx="210" cy="185" r="22" fill="#bbb" stroke="#555"/>
+<circle cx="345" cy="235" r="22" fill="#bbb" stroke="#555"/>
+<path d="M248,220h14v8h8v14h-8v8h-14v-8h-8v-14h8z" fill="#bbb" stroke="#555"/>
+<circle cx="275" cy="170" r="6" fill="#ccc" stroke="#555"/>
+<circle cx="325" cy="170" r="6" fill="#ccc" stroke="#555"/>
+<g stroke="#333" font-weight="bold" text-anchor="middle" font-size="12">
+<circle cx="400" cy="162" r="11" fill="#e5b800"/><circle cx="377" cy="185" r="11" fill="#2a6fdb"/>
+<circle cx="423" cy="185" r="11" fill="#d33"/><circle cx="400" cy="208" r="11" fill="#2a9d3a"/>
+<g fill="#fff" stroke="none"><text x="400" y="166">Y</text><text x="377" y="189">X</text><text x="423" y="189">B</text><text x="400" y="212">A</text></g>
+</g>
+<text x="20" y="98">LT: GPIO9 +90°</text>
+<text x="20" y="130">LB: GPIO9 −90°</text>
+<text x="580" y="98" text-anchor="end">RT: GPIO11 +90°</text>
+<text x="580" y="130" text-anchor="end">RB: GPIO11 −90°</text>
+<text x="8" y="182">Left stick:</text>
+<text x="8" y="198">drive</text>
+<text x="8" y="218">Press (L3):</text>
+<text x="8" y="234">Enable</text>
+<text x="488" y="152">Y: lift 0°</text>
+<text x="488" y="174">B: grip −30°,</text>
+<text x="488" y="189">hold</text>
+<text x="488" y="218">A: lift −90°</text>
+<text x="488" y="240">X: grip −90°</text>
+<text x="255" y="334" text-anchor="middle">D-pad: unused</text>
+<text x="380" y="356" text-anchor="middle">Press right stick (R3): release grip</text>
+</svg>
+<p class="note">Standard browser Gamepad mapping. Lift = GPIO3 (limited to −90…0°), grip = GPIO8 (limited to −90…−30°). View, Menu and the D-pad are unused. Servo buttons work only after Enable control.</p>
 <script>
 const $=id=>document.getElementById(id);
 let token=0, seq=0, servoSeq=0, direction='S', pointer=null;
