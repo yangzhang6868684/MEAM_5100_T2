@@ -5,9 +5,11 @@ namespace RouteLog {
 // At most 60 s per run. Reserve an extra slot for the exact stop event.
 struct Row {
   uint32_t ms, frontAge, leftAge;
-  int16_t front,left,x,y,pwmL,pwmR;
+  int16_t front,left,pwmL,pwmR;
   const char* leg;
   const char* reason;
+  int16_t right;
+  uint32_t rightAge;
 };
 constexpr unsigned CAPACITY=604;
 static Row rows[CAPACITY];

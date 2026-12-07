@@ -5,12 +5,15 @@ MEAM 5100 Team 2 final project — ESP32-controlled differential-drive robot.
 - [Software plan](docs/software_plan.md) — architecture, modules, modes, milestones
 - [Firmware skeleton](firmware/src/) — module interfaces (no implementation yet)
 - [TopHat module plan](docs/tophat_module.md) — responsibilities, interfaces, and integration stages
+- [Z5 cube detection](z5_vision/README.md) — off-board Nikon Z 5 live view and OpenCV cube test (Windows)
 
 Based on the original [MEAM5100Team2](https://github.com/linqizhe07/MEAM5100Team2) framework.
 
 ## ESP32-S2 driving firmware (local SP test build)
 
 Open [final_project.ino](firmware/final_project/final_project.ino) for the AP build used on the robot. It includes web driving, Vive capture, ToF ranging, IR beacon detection, whisker servos and the wall-following route logger.
+
+**ToF and wall following.** Three VL53L0X sensors: front on XSHUT GPIO6, left on GPIO15, right on GPIO7. The ToF bus runs at 100 kHz; each TopHat transaction temporarily drops it to 40 kHz. The left-wall route uses a 12 cm wall target at 50% duty. Two front readings at or below 25 cm start a right probe; the car then either turns at a wall or passes the obstacle on the right (needs at least 12 cm right clearance) and returns to the left wall. Route decisions use ToF only; Vive is shown on the page but not used for driving. Manual left/right commands pivot in place. The route CSV keeps the `vive_x_us`/`vive_y_us` columns empty and adds `right_mm` and `right_age_ms`.
 
 **Motion uses local test SP.** With `AUTONOMOUS_BENCH_TEST = true`, the ESP32 uses its local SP counter to authorize driving. The web page can reset that counter to 100. The physical TopHat still receives Wi-Fi usage reports over I²C every 500 ms. Use this build for bench and route testing.
 

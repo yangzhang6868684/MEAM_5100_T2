@@ -143,7 +143,7 @@ input{width:100%}#state{white-space:pre-wrap;background:#f1f1f1;padding:12px}
 <select id="route" aria-label="Wall-following route"><option value="route">1 to 2, turn right, then 3 to 4</option><option value="lap">Full left-wall lap</option></select>
 <button id="lap" disabled>Start selected route</button>
 <span id="lapState">Idle</span>
-<p class="note">Start at point 1 facing point 2, with the rail on the left. Wall target: 12 cm. Base duty: 40%.</p>
+<p class="note">Start at point 1 facing point 2, with the rail on the left. Wall target: 12 cm. Base duty: 50%. Two valid front readings at or below 25 cm trigger a right pivot. A fresh weak right return allows pivoting in place. The forward offset requires a valid right distance of at least 12 cm.</p>
 <p id="testNote" class="note" hidden>Autonomous test: a started route continues on board if Wi-Fi disconnects. Web STOP requires a connection. USB serial STOP: s.</p>
 <p><a href="/route-log.csv" download>Download last 1–4 run (CSV)</a> · Save after stopping, before the next route or reset.</p>
 <button id="refresh">Refresh status</button>
@@ -153,8 +153,9 @@ input{width:100%}#state{white-space:pre-wrap;background:#f1f1f1;padding:12px}
 <span id="irMeasured"></span></p>
 <p>Vive position (GPIO10): <strong id="vive">Waiting for reading</strong></p>
 <p><a href="/vive-collect" target="_blank" rel="noopener">Vive sampling · points 1–7</a></p>
-<p>Front ToF (GPIO7): <strong id="tof7">Waiting...</strong><br>
-Left ToF (GPIO15): <strong id="tof15">Waiting...</strong></p>
+<p>Front ToF (GPIO6): <strong id="tof6">Waiting...</strong><br>
+Left ToF (GPIO15): <strong id="tof15">Waiting...</strong><br>
+Right ToF (GPIO7): <strong id="tof7">Waiting...</strong></p>
 <fieldset id="servos" disabled><legend>Whisker servos</legend>
 <label for="servoAngle">Target angle: <output id="angleLabel" for="servoAngle">0°</output></label>
 <input id="servoAngle" type="range" min="-90" max="90" step="1" value="0">
@@ -167,7 +168,7 @@ Left ToF (GPIO15): <strong id="tof15">Waiting...</strong></p>
 <button id="resetSp" type="button">Reset test SP to 100</button></p>
 <p id="traffic">Waiting for packet count...</p>
 <pre id="state">Waiting for board state...</pre>
-<p class="note">Left/right: stop the inner wheel and drive the outer wheel forward.
+<p class="note">Manual turns pivot in place with the wheels spinning in opposite directions.
 After a timeout or STOP, explicitly enable control again. Use one controller tab only.</p>
 <script>
 const $=id=>document.getElementById(id);
@@ -362,10 +363,21 @@ irEvents.addEventListener('lap',event=>{
   if (!active && token && $('lap').disabled) refreshState();
 });
 irEvents.addEventListener('tof',event=>{
-  const [mm7,mm15]=JSON.parse(event.data);
-  const label=mm=>mm===-2 ? 'Offline' : mm===-3 ? 'Weak return' : mm<0 ? 'No valid reading' : (mm/10).toFixed(1)+' cm';
-  $('tof7').textContent=label(mm7);
-  $('tof15').textContent=label(mm15);
+  const [right,left,front,rawRight,rawLeft,rawFront]=JSON.parse(event.data);
+  function label(control,[mm,status]){
+    if(control===-2)return 'Offline';
+    if(mm<0){
+      if(status===2)return 'Weak return';
+      if(status===4)return 'Out of range';
+      return 'No valid reading';
+    }
+    const distance=(mm/10).toFixed(1)+' cm';
+    if(status===2)return distance+' (weak)';
+    return status===0 ? distance : distance+' (status '+status+')';
+  }
+  $('tof7').textContent=label(right,rawRight);
+  $('tof15').textContent=label(left,rawLeft);
+  $('tof6').textContent=label(front,rawFront);
 });
 irEvents.onmessage=event=>{
   const [hz, tenths, hasEdges]=JSON.parse(event.data);
@@ -394,11 +406,10 @@ void sampleRouteLog(bool terminal){
   if(!RouteLog::active)return;
   const uint32_t now=millis();
   if(!terminal && (now-RouteLog::sampleMs<100 || RouteLog::count>=RouteLog::CAPACITY-1))return;
-  uint16_t x,y;
-  ViveReceiver::snapshot(x,y);
-  RouteLog::rows[RouteLog::count++]={now-RouteLog::startMs,now-TofSensors::lastSampleMs[0],
-    now-TofSensors::lastSampleMs[1],int16_t(TofSensors::distanceMm[0]),int16_t(TofSensors::distanceMm[1]),
-    int16_t(x),int16_t(y),int16_t(appliedPWM[0]),int16_t(appliedPWM[1]),routeLeg,stateReason};
+  RouteLog::rows[RouteLog::count++]={now-RouteLog::startMs,now-TofSensors::lastSampleMs[TofSensors::FRONT],
+    now-TofSensors::lastSampleMs[TofSensors::LEFT],int16_t(TofSensors::distanceMm[TofSensors::FRONT]),int16_t(TofSensors::distanceMm[TofSensors::LEFT]),
+    int16_t(appliedPWM[0]),int16_t(appliedPWM[1]),routeLeg,stateReason,
+    int16_t(TofSensors::distanceMm[TofSensors::RIGHT]),now-TofSensors::lastSampleMs[TofSensors::RIGHT]};
   RouteLog::sampleMs=now;
   if(terminal)RouteLog::active=false;
 }
@@ -499,9 +510,11 @@ void serviceTopHat(){
   bool sent=false;
   int received=-1;
   if(wireReady){
+    Wire.setClock(40000); // Keep the tested TopHat transaction speed on the shared bus.
     sent=writeTopHatReport();
     if(Wire.requestFrom(TOPHAT_ADDRESS,static_cast<size_t>(1),true)==1)
       received=Wire.read();
+    Wire.setClock(TofSensors::BUS_HZ);
   }
   reportAttempted=true;
   hat.observe(millis(),sent,received);
@@ -536,13 +549,13 @@ void serviceWallLap(){
   if(lap.phase==WallLap::Phase::Idle)return;
   const auto previousPhase=lap.phase;
   const bool wasWaiting=lap.waitingForToF;
-  uint16_t x,y;
-  ViveReceiver::snapshot(x,y);
-  lap.update(millis(),TofSensors::distanceMm[WallLap::FRONT],TofSensors::distanceMm[WallLap::LEFT],
-             TofSensors::lastSampleMs[WallLap::FRONT],TofSensors::lastSampleMs[WallLap::LEFT],x,y,
-             TofSensors::distanceMm[WallLap::FRONT]==TofSensors::WEAK_RETURN);
+  lap.update(millis(),TofSensors::distanceMm[TofSensors::FRONT],TofSensors::distanceMm[TofSensors::LEFT],
+             TofSensors::lastSampleMs[TofSensors::FRONT],TofSensors::lastSampleMs[TofSensors::LEFT],
+             TofSensors::distanceMm[TofSensors::FRONT]==TofSensors::WEAK_RETURN,
+             TofSensors::distanceMm[TofSensors::RIGHT],TofSensors::lastSampleMs[TofSensors::RIGHT],
+             appliedPWM[0],appliedPWM[1],TofSensors::distanceMm[TofSensors::RIGHT]==TofSensors::WEAK_RETURN);
   if(lap.phase==WallLap::Phase::Idle){disarm(lap.status);return;}
-  if(lap.twoLeg)routeLeg=lap.phase==WallLap::Phase::RightTurn?"2-3 turn":lap.corners?"3-4":"1-2";
+  if(lap.twoLeg)routeLeg=lap.phase==WallLap::Phase::RightTurn && !lap.bypassing && !lap.corners?"2-3 turn":lap.corners?"3-4":"1-2";
   if (lap.phase!=previousPhase || (lap.waitingForToF && !wasWaiting)) {
     // Cut motor output immediately for a lost reading or a pivot transition.
     stopOutputs();
@@ -612,7 +625,7 @@ struct SensorStream {
   int lastIRClass = -1;
   uint32_t lastIRTenths = 0, irCheckedMs = 0;
   bool lastIRHadEdges = false;
-  int lastTof7 = 0, lastTof15 = 0;
+  int lastTofFrame[9] = {};
   bool firstTofFrame = true;
   const char* lastLapStatus=nullptr;
   unsigned lastLapCorners=0;
@@ -691,13 +704,18 @@ struct SensorStream {
       lastIRTenths=tenths;
       lastIRHadEdges=hasEdges;
     }
-    const int mm7=TofSensors::distanceMm[0], mm15=TofSensors::distanceMm[1];
-    if(firstTofFrame || mm7!=lastTof7 || mm15!=lastTof15){
-      char frame[48];
-      snprintf(frame,sizeof(frame),"event: tof\ndata: [%d,%d]\n\n",mm7,mm15);
+    using namespace TofSensors;
+    // Keep the first three values for driving pages opened before the update.
+    const int tofFrame[] = {distanceMm[RIGHT], distanceMm[LEFT], distanceMm[FRONT],
+                            raw[RIGHT].mm, raw[RIGHT].status, raw[LEFT].mm, raw[LEFT].status,
+                            raw[FRONT].mm, raw[FRONT].status};
+    if(firstTofFrame || memcmp(lastTofFrame,tofFrame,sizeof(tofFrame))!=0){
+      char frame[96];
+      snprintf(frame,sizeof(frame),"event: tof\ndata: [%d,%d,%d,[%d,%d],[%d,%d],[%d,%d]]\n\n",
+               tofFrame[0],tofFrame[1],tofFrame[2],tofFrame[3],tofFrame[4],
+               tofFrame[5],tofFrame[6],tofFrame[7],tofFrame[8]);
       if(!sendIRFrame(frame))return;
-      lastTof7=mm7;
-      lastTof15=mm15;
+      memcpy(lastTofFrame,tofFrame,sizeof(tofFrame));
       firstTofFrame=false;
     }
   }
@@ -810,18 +828,16 @@ void handleRequest(){
     if(!token || token!=sessionToken || runActive || fatalFault || !topHatReady() || !networkOK()){
       beginResponse(409,"text/plain","Enable control and stop manual driving first");return;
     }
-    uint16_t x,y;
-    ViveReceiver::snapshot(x,y);
     const uint32_t now=millis();
-    const int front=TofSensors::distanceMm[WallLap::FRONT];
+    const int front=TofSensors::distanceMm[TofSensors::FRONT];
     const bool waitForRouteSensors=AUTONOMOUS_BENCH_TEST && routeRequest;
-    if(!waitForRouteSensors && ((front<=WallLap::CORNER_MM && front!=TofSensors::WEAK_RETURN) || TofSensors::distanceMm[WallLap::LEFT]<=0 ||
-       TofSensors::distanceMm[WallLap::LEFT]>330 ||
-       now-TofSensors::lastSampleMs[0]>WallLap::MAX_SAMPLE_AGE_MS ||
-       now-TofSensors::lastSampleMs[1]>WallLap::MAX_SAMPLE_AGE_MS)){
-      beginResponse(409,"text/plain","Need fresh ToF: clear front and left wall within 33 cm");return;
+    if(!waitForRouteSensors && ((front<=0 && front!=TofSensors::WEAK_RETURN) || TofSensors::distanceMm[TofSensors::LEFT]<=0 ||
+       TofSensors::distanceMm[TofSensors::LEFT]>WallLap::MAX_LEFT_WALL_MM ||
+       now-TofSensors::lastSampleMs[TofSensors::FRONT]>WallLap::MAX_SAMPLE_AGE_MS ||
+       now-TofSensors::lastSampleMs[TofSensors::LEFT]>WallLap::MAX_SAMPLE_AGE_MS)){
+      beginResponse(409,"text/plain","Need fresh front ToF and left wall within 40 cm");return;
     }
-    lap.start(now,x,y,routeRequest,waitForRouteSensors);runActive=true;
+    lap.start(now,routeRequest,waitForRouteSensors);runActive=true;
     stateReason=lap.status;
     if(routeRequest){routeLeg="1-2";RouteLog::begin(now,esp_random());sampleRouteLog(false);}
     sendBoardState();return;
@@ -850,8 +866,9 @@ void handleRequest(){
     if(dir=='S' || percent==0){stopOutputs();stateReason="Released: stopped";}
     else{
       const int pwm=percent*255/100;
-      targetPWM[0]=(dir=='L')?0:(dir=='B'?-pwm:pwm);
-      targetPWM[1]=(dir=='R')?0:(dir=='B'?-pwm:pwm);
+      // Manual L/R commands pivot in place, as in final_project_nm.
+      targetPWM[0]=(dir=='B' || dir=='L')?-pwm:pwm;
+      targetPWM[1]=(dir=='B' || dir=='R')?-pwm:pwm;
       runActive=true;
       stateReason="Driving (open loop)";
     }
@@ -864,7 +881,7 @@ void handleRequest(){
   if(requestLine=="GET /route-log.csv HTTP/1.1" || requestLine=="GET /route-log.csv HTTP/1.0"){
     if(RouteLog::active || sessionToken){beginResponse(409,"text/plain","Press STOP before exporting");return;}
     if(!RouteLog::count){beginResponse(404,"text/plain","No recorded route since boot");return;}
-    beginResponse(200,"text/csv","elapsed_ms,leg,front_mm,left_mm,front_age_ms,left_age_ms,vive_x_us,vive_y_us,applied_pwm_l,applied_pwm_r,state\r\n");
+    beginResponse(200,"text/csv","elapsed_ms,leg,front_mm,left_mm,front_age_ms,left_age_ms,vive_x_us,vive_y_us,applied_pwm_l,applied_pwm_r,state,right_mm,right_age_ms\r\n");
     responseHeaderLength=snprintf(responseHeader,sizeof(responseHeader),
       "HTTP/1.0 200 OK\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=Team2_Route_P1-P4_%08lx.csv\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",(unsigned long)RouteLog::runId);
     csvNextRow=0;return;
@@ -949,16 +966,17 @@ void serviceHTTP(){
     if(sendingHeader){sendingHeader=false;txOffset=0;}
     else if(csvNextRow>=0 && unsigned(csvNextRow)<RouteLog::count){
       const auto &r=RouteLog::rows[csvNextRow++];
-      responseBodyLength=snprintf(reply,sizeof(reply),"%lu,%s,%d,%d,%lu,%lu,%d,%d,%d,%d,%s\r\n",
+      // Leave the legacy Vive columns empty so existing route CSVs and tools share a schema.
+      responseBodyLength=snprintf(reply,sizeof(reply),"%lu,%s,%d,%d,%lu,%lu,,,%d,%d,%s,%d,%lu\r\n",
         (unsigned long)r.ms,r.leg,r.front,r.left,(unsigned long)r.frontAge,(unsigned long)r.leftAge,
-        r.x,r.y,r.pwmL,r.pwmR,r.reason);
+        r.pwmL,r.pwmR,r.reason,r.right,(unsigned long)r.rightAge);
       responseBody=reply;txOffset=0;
     }
     else closeHTTP();
   }
 }
 
-// Setup of Main Loop
+// Setup of Main Loop 
 void showHelp(){
   if(AUTONOMOUS_BENCH_TEST)Serial.println("# Autonomous test: local SP enabled; physical TopHat and ToF I2C active");
   Serial.println("# t=trace 10 TopHat reporting windows over USB");
@@ -980,7 +998,8 @@ void setup(){
   if(!motorReady){fatalFault=true;stateReason="PWM init failed";}
   for(auto &servo : WhiskerServos::arms)servo.begin();
   Serial.begin(115200);
-  wireReady=Wire.begin(TOPHAT_SDA,TOPHAT_SCL,40000);
+  TofSensors::holdAllInReset();
+  wireReady=Wire.begin(TOPHAT_SDA,TOPHAT_SCL,TofSensors::BUS_HZ);
   Wire.setTimeOut(10);
   if(wireReady)TofSensors::begin();
   pinMode(IR_PIN,INPUT);
