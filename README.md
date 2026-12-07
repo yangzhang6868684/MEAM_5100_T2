@@ -17,7 +17,7 @@ Open [final_project.ino](firmware/final_project/final_project.ino) for the AP bu
 
 **Motion uses local test SP.** With `AUTONOMOUS_BENCH_TEST = true`, the ESP32 uses its local SP counter to authorize driving. The web page can reset that counter to 100. The physical TopHat still receives Wi-Fi usage reports over I²C every 500 ms. Use this build for bench and route testing.
 
-1. Copy [wifi_secrets.example.h](firmware/final_project/wifi_secrets.example.h) to `wifi_secrets.h` in the same sketch folder. Set your AP password (8–63 characters). Leave the station fields empty for AP mode. Git ignores the local header.
+1. [wifi_secrets.h](firmware/final_project/wifi_secrets.h) holds the team's AP and lab station settings and is committed as required by the course. `USE_AP_MODE = true` in the sketch uses only the AP fields.
 2. Select **ESP32S2 Dev Module** in Arduino IDE. The robot uses 8 MB flash, the default 8 MB partition scheme, and enabled PSRAM. Install **Adafruit VL53L0X** and its dependencies, then verify the sketch.
 3. After upload, connect to the configured hotspot (default SSID `MEAM5100_Team2`). Open [the driving page](http://192.168.4.1/) or [Vive sampling](http://192.168.4.1/vive-collect).
 

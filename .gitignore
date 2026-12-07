@@ -6,5 +6,3 @@ Desktop.ini
 .pio/
 build/
 *.swp
-# Local Wi-Fi credentials
-wifi_secrets.h
