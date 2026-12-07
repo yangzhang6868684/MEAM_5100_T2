@@ -1,0 +1,22 @@
+constexpr double W=1.5240000000;
+constexpr double L=3.6576000000;
+constexpr double front=0.0371732151;
+constexpr double rear=-0.1768732151;
+constexpr double halfw=0.0889000000;
+constexpr double cy=0.0021250000;
+constexpr double track=0.1657250000;
+constexpr double baseSpeed=0.2304093351;
+constexpr double railH=0.0889000000;
+constexpr double rampW=0.4953000000;
+constexpr double inset=0.4191000000;
+constexpr double rampRun=0.9525000000;
+constexpr double deck=0.1270000000;
+constexpr double startX=0.2381923423;
+constexpr Rect objects[]={
+  {1.37004892,0.21958159,1.52809698,0.40958159,0.12000000}, // green
+  {1.29976335,0.98896423,1.50417324,1.18896423,0.14500000}, // blue
+  {1.25582944,1.74547737,1.45404011,1.93547737,0.13000000}, // far_object
+  {0.56854887,1.55742883,0.66020123,1.71742883,0.12000000}, // red_bin
+  {0.55844693,2.22787878,0.67325415,2.35787878,0.11000000}, // upper_bin
+  {0.49530000,0.41910000,0.51330000,3.23850000,0.11000000}, // ramp_divider
+};

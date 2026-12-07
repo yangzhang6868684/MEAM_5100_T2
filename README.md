@@ -5,6 +5,7 @@ MEAM 5100 Team 2 final project — ESP32-controlled differential-drive robot.
 - [Software plan](docs/software_plan.md) — architecture, modules, modes, milestones
 - [Firmware skeleton](firmware/src/) — module interfaces (no implementation yet)
 - [TopHat module plan](docs/tophat_module.md) — responsibilities, interfaces, and integration stages
+- [M7_simple](firmware/M7_simple/README.md) — final demo firmware: right-wall follower with Xbox controller and gripper servos
 - [Z5 cube detection](z5_vision/README.md) — off-board Nikon Z 5 live view and OpenCV cube test (Windows)
 
 Based on the original [MEAM5100Team2](https://github.com/linqizhe07/MEAM5100Team2) framework.
