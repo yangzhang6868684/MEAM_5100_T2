@@ -81,6 +81,12 @@ struct Controller {
     const bool isProbe=phase==Phase::ProbeRight || phase==Phase::Inspect;
     const bool translating=phase==Phase::Offset || phase==Phase::Pass || phase==Phase::ReturnLeft;
     const bool frontValid=freshFront && front>0;
+    // Beyond about 300 mm the front sensor reports weak returns. As in Follow, a fresh weak
+    // return means open space unless the last real front reading was short.
+    const bool weakSample=freshFront && weakFront;
+    const bool openFront=weakSample && !(lastFront>0 && lastFront<FRONT_CLEAR_MM);
+    const bool frontUsable=frontValid || openFront;
+    const bool frontClear=frontValid ? front>=FRONT_CLEAR_MM : openFront;
     const int wheelEffort=abs(appliedL)<abs(appliedR)?abs(appliedL):abs(appliedR);
     if((isProbe || phase==Phase::AlignLeft || phase==Phase::Offset) && now-phaseMs>2500){
       if(phase==Phase::ProbeRight)finish("Right probe timed out");
@@ -118,12 +124,15 @@ struct Controller {
       return;
     }
     if(phase==Phase::Inspect){
-      if(!frontValid){clearVotes=wallVotes=0;return;}
+      // The probe has turned the sensor away from the short reading, so a new weak
+      // sample counts as open here, as in RightTurn.
+      if(!frontValid && !weakSample){clearVotes=wallVotes=0;return;}
       if(frontMs==lastTurnFrontMs)return;
       lastTurnFrontMs=frontMs;
-      clearVotes=front>=FRONT_CLEAR_MM ? clearVotes+1 : 0;
-      wallVotes=front<=CORNER_MM ? wallVotes+1 : 0;
+      clearVotes=(weakSample || front>=FRONT_CLEAR_MM) ? clearVotes+1 : 0;
+      wallVotes=(frontValid && front<=CORNER_MM) ? wallVotes+1 : 0;
       if(clearVotes>=2){
+        if(weakSample)lastFront=0;
         bypassing=true;sawFlank=false;returnDeferred=false;
         guide=RouteAssist::TofHistory{};
         enter(Phase::Offset,now,"Passing obstacle on the right");
@@ -135,7 +144,7 @@ struct Controller {
       return;
     }
     if(phase==Phase::AlignLeft){
-      if(!frontValid || front<=CORNER_MM || (leftValid && left<65)){
+      if(!frontUsable || (frontValid && front<=CORNER_MM) || (leftValid && left<65)){
         waitingForToF=true;pwmL=pwmR=0;status="Waiting to straighten after offset";return;
       }
       waitingForToF=false;
@@ -144,9 +153,9 @@ struct Controller {
       if(effort>=probeEffort){enter(Phase::Pass,now,"Passing alongside obstacle");lastSideMs=leftMs;}
       return;
     }
-    if(!frontValid || (phase==Phase::Offset && !rightOffsetClear)){
+    if(!frontUsable || (phase==Phase::Offset && !rightOffsetClear)){
       waitingForToF=true;pwmL=pwmR=0;
-      status=frontValid?"Forward offset: waiting for right clearance":"Waiting for front ToF";return;
+      status=frontUsable?"Forward offset: waiting for right clearance":"Waiting for front ToF";return;
     }
     waitingForToF=false;
     pwmL=pwmR=LAP_PWM;
@@ -162,13 +171,13 @@ struct Controller {
       clearVotes=leftValid && left>=RETURN_LEFT_CLEAR_MM ? clearVotes+1 : 0;
       wallVotes=leftValid && left>=CLOSE_LEFT_MM && left<=WALL_MM+20 ? wallVotes+1 : 0;
     }
-    if(phase==Phase::ReturnLeft && (!leftValid || front<FRONT_CLEAR_MM ||
+    if(phase==Phase::ReturnLeft && (!leftValid || !frontClear ||
        (now-phaseMs>=900 && left>WALL_MM+20))){
       returnDeferred=true;
       enter(Phase::Pass,now,"Return deferred: continuing past obstacles");return;
     }
     if(phase==Phase::Pass && returnDeferred && leftValid && left<=LEFT_FLANK_MM)returnDeferred=false;
-    if(phase==Phase::Pass && leftValid && !returnDeferred && clearVotes>=2 && front>=FRONT_CLEAR_MM &&
+    if(phase==Phase::Pass && leftValid && !returnDeferred && clearVotes>=2 && frontClear &&
        (sawFlank || now-phaseMs>=600)){
       enter(Phase::ReturnLeft,now,"Steering back toward left wall");return;
     }
