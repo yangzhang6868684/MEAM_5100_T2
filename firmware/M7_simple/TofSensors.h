@@ -44,26 +44,62 @@ inline void holdAllInReset() {
   delay(100);
 }
 
+// Starts one sensor from reset (it answers at 0x29 until it has its own address). Blocks about 0.25 s.
+inline bool startOne(Position i) {
+  started[i] = false;
+  digitalWrite(pins[i], HIGH);
+  delay(100);
+  if (sensors[i].begin(0x29, false, &Wire) && sensors[i].setAddress(addresses[i])) {
+    delay(20);
+    // Timed ranging every 40 ms (about 25 Hz per sensor) instead of every 100 ms. The Adafruit
+    // driver always uses timed mode: the period must stay above the ~33 ms timing budget
+    // (0 stalls the sensor and gives no readings at all).
+    started[i] = probe(addresses[i]) == 0 && sensors[i].startRangeContinuous(40);
+  }
+  if (started[i]) {
+    distanceMm[i] = NO_READING;
+    raw[i] = {};
+    lastSampleMs[i] = millis();
+  } else {
+    distanceMm[i] = OFFLINE;
+    digitalWrite(pins[i], LOW);
+    delay(100); // Isolate a failed device before releasing the next one at 0x29.
+  }
+  Serial.printf("# ToF GPIO%u 0x%02X %s\n", pins[i], addresses[i], started[i] ? "ready" : "offline");
+  return started[i];
+}
+
 inline void begin() {
   delay(100); // Match the tested startup sequence after Wire.begin().
   constexpr Position bootOrder[] = {RIGHT_REAR, FRONT, RIGHT_FRONT};
-  for (Position i : bootOrder) {
-    digitalWrite(pins[i], HIGH);
-    delay(100);
-    if (sensors[i].begin(0x29, false, &Wire) && sensors[i].setAddress(addresses[i])) {
-      delay(20);
-      // Timed ranging every 40 ms (about 25 Hz per sensor) instead of every 100 ms. The Adafruit
-      // driver always uses timed mode: the period must stay above the ~33 ms timing budget
-      // (0 stalls the sensor and gives no readings at all).
-      started[i] = probe(addresses[i]) == 0 && sensors[i].startRangeContinuous(40);
+  for (Position i : bootOrder) startOne(i);
+}
+
+// 2026-12-09: after one reset all three sensors were offline, after the next all were fine; and a sensor
+// that loses power comes back at 0x29. Every 2 s one offline sensor is started again, the right-front
+// first. Call only while the car stands still (it blocks about 0.25 s).
+inline void retryOffline() {
+  static uint32_t lastTryMs = 0;
+  static uint8_t turn = 0;
+  const uint32_t now = millis();
+  if (now - lastTryMs < 2000) return;
+  constexpr Position order[] = {RIGHT_FRONT, FRONT, RIGHT_REAR};
+  auto down = [](Position i) { return !started[i] || distanceMm[i] == OFFLINE; };
+  for (unsigned n = 0; n < COUNT; ++n) {
+    const Position i = order[(turn + n) % COUNT];
+    if (!down(i)) continue;
+    lastTryMs = now;
+    turn = uint8_t((turn + n + 1) % COUNT);
+    // Every sensor that is down goes into reset, so only this one answers at 0x29.
+    for (Position k : order) {
+      if (!down(k)) continue;
+      digitalWrite(pins[k], LOW);
+      started[k] = false;
+      distanceMm[k] = OFFLINE;
     }
-    if (started[i]) {
-      distanceMm[i] = NO_READING;
-    } else {
-      digitalWrite(pins[i], LOW);
-      delay(100); // Isolate a failed device before releasing the next one at 0x29.
-    }
-    Serial.printf("# ToF GPIO%u 0x%02X %s\n", pins[i], addresses[i], started[i] ? "ready" : "offline");
+    delay(10);
+    startOne(i);
+    return;
   }
 }
 
@@ -84,7 +120,8 @@ inline void serviceOne(unsigned i, uint32_t now) {
   auto &sensor = sensors[i];
   if (!sensor.isRangeComplete()) {
     if (now - lastSampleMs[i] >= 500) {
-      distanceMm[i] = NO_READING;
+      // Ranging every 40 ms: 2 s without a sample is a dead sensor (retryOffline starts it again).
+      distanceMm[i] = now - lastSampleMs[i] >= 2000 ? OFFLINE : NO_READING;
       raw[i] = {};
     }
     return;

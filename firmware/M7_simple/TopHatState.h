@@ -67,6 +67,10 @@ struct TopHatState {
     return bench && elapsed < TOPHAT_BENCH_MS ? TOPHAT_BENCH_MS - elapsed : 0;
   }
 
+  // Team rule 2026-12-09: only an SP of 0 read from the TopHat stops the car, and then for the 15 s bench.
+  // No reply at all (I2C link down, sp < 0) does not stop it.
+  constexpr bool stoppedBySp(uint32_t now) const { return sp == 0 || remainingMs(now) > 0; }
+
   constexpr bool permitsDrive(uint32_t now) const {
     return writeOK && sp > 0 && !bench && now - sampledAt < 2 * TOPHAT_PERIOD_MS;
   }

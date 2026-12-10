@@ -94,3 +94,14 @@ Environment variables: `SIM_FRONT_TILT_DEG` (front ToF tilted down), `SIM_ENC_SC
 2. **Right ToF offset.** With the car parallel to a wall 10 cm away, set `RF_TRIM_MM` to right-rear minus right-front.
 3. **Encoders.** Push the car 1 m: each side's `edges` in `/m7-state` should be about 3,275 (823.1 edges per wheel turn, 80 mm wheel).
 4. Start with the car 8–15 cm from the right wall and parallel to it.
+
+## Update 2026-12-10
+
+This revision differs from the description above in these points.
+
+- **Vive navigation.** [ViveNav.h](ViveNav.h) converts the Vive sweep times to field metres with a four-corner floor fit (corners read 2026-12-10 10:34) and drives to goals and points. [FieldMapPage.h](FieldMapPage.h) draws the field map on the page. Goal poses are stored in field metres, so a new fit moves them with it.
+- **Beacon task.** Find: drive by Vive to the find point, then turn once; the run stops and the page reports as soon as a beacon frequency is identified. Score: the low goal is reached by Vive to its stopping point and then the low-goal steps; the high goal goes to a point by the C3-C4 wall, squares up to that wall, then runs the high-goal steps.
+- **SP.** Competition setting: `UNLIMITED_SP = false`, `SP_COUNTS_ACTIONS_ONLY = true`, `DRIVE_WITHOUT_TOPHAT = false`. Only manual actions are reported as Wi-Fi use; the car drives only while the TopHat answers with SP above 0.
+- **Wall follower.** Front readings are ignored on the middle of the ramp (position from Vive), where the sensor sees the floor. `SLOW_PWM` is 180.
+
+**Status.** Compiles for ESP32-S2 (1138327 bytes). The car currently runs the same source with `DRIVE_WITHOUT_TOPHAT = true`; this competition setting has not been flashed. The beacon flow, the stop at SP 0 and the ramp rule have not been verified end to end on the car. `sim/nav_sim.cpp` is the host simulation of the Vive navigation (107 of 141 cases within 5 cm).

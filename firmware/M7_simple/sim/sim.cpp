@@ -42,6 +42,8 @@ Result trial(int prof, int gap, int angle, bool trace) {
   const double encScale = envOr("SIM_ENC_SCALE", 1.0);
   const int rfOffset = int(envOr("SIM_RF_OFFSET_MM", 0));
   const int lapsWanted = int(envOr("SIM_LAPS", 1));
+  const int sideCap = int(envOr("SIM_SIDE_CAP_MM", SimpleWall::WALL_MAX_MM));
+  const int dead = int(envOr("SIM_DEAD", 0));
   int laps = 0;
   Scene scene(f);
   scene.scenario(prof);
@@ -68,12 +70,16 @@ Result trial(int prof, int gap, int angle, bool trace) {
     const int ms = k * 20;
     r.seconds = k * dt;
     if (k % samples == 0) { ranges = scene.scan(p, k); stamp = ms; }
+    // As on the board: front up to 300 mm, right sensors up to WALL_MAX_MM (SIM_SIDE_CAP_MM overrides).
     auto cap = [](int mm) { return mm > 0 && mm <= 300 ? mm : -1; };
+    auto side = [sideCap](int mm) { return mm > 0 && mm <= sideCap ? mm : -1; };
     const int dL = int(counts[0] - prevCounts[0]), dR = int(counts[1] - prevCounts[1]);
     prevCounts[0] = counts[0];
     prevCounts[1] = counts[1];
     const int rfSeen = ranges[1] > 0 ? std::max(1, ranges[1] + rfOffset) : ranges[1];
-    SimpleWall::Input in{uint32_t(ms), cap(ranges[0]), cap(rfSeen), cap(ranges[2]), stamp != frontStamp, dL, dR};
+    // SIM_DEAD=1: front ToF offline, 2: right-rear offline, 3: both (the board passes -1 and goes on).
+    SimpleWall::Input in{uint32_t(ms), dead & 1 ? -1 : cap(ranges[0]), side(rfSeen), dead & 2 ? -1 : side(ranges[2]),
+                         (dead & 1) || stamp != frontStamp, dL, dR};
     frontStamp = stamp;
     const auto out = c.step(in);
     r.detail = out.status;

@@ -46,8 +46,8 @@ struct Servo {
 
 // Logical zero is the center pulse. Web /servo mask bit i selects arms[i].
 // 0, 1: gripper left GPIO8 / right GPIO3 (right mirrored for paired motion).
-//       GPIO8 only needs -90..-30 deg, GPIO3 -90..0 deg.
+//       GPIO8 (grip) is limited to -70..-20 deg, GPIO3 (lift) to 30..90 deg (team setting 2026-12-08).
 // 2, 3: whisker left GPIO9 / right GPIO11 (GPIO11 reversed: +90 and -90 swapped).
 constexpr int COUNT = 4;
-static Servo arms[COUNT] = {{8, false, -90, -30}, {3, true, -90, 0}, {9, false}, {11, true}};
+static Servo arms[COUNT] = {{8, false, -70, -20}, {3, true, 30, 90}, {9, false}, {11, true}};
 }

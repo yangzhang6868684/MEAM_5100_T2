@@ -10,6 +10,8 @@ struct Row {
   const char* reason;
   int16_t right;
   uint32_t rightAge;
+  uint16_t viveX, viveY;             // raw Vive reading (us), 0 = no lock
+  int16_t navU, navV, navTh, navTu, navTv;   // Vive run: estimated chip position (mm), heading (deg), target (mm)
 };
 constexpr unsigned CAPACITY=604;
 static Row rows[CAPACITY];
