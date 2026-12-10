@@ -1092,26 +1092,6 @@ struct DeadPoint {
     return false;
   }
 } dead;
-// Ramp (2026-12-09 lap): on the way down the nose points at the floor and the front ToF reads it at 210..250 mm,
-// 0.9 m before the end wall. The follower took it for a wall and arced left on the slope. The ramp is a fixed
-// part of the field: while Vive places the car on it, more than RAMP_END_M from both ramp ends, a front reading
-// does not start a turn. Readings under FRONT_NEAR_MM still pass (something really is there: back up).
-// Two fixes in a row must agree (single wrong fixes do occur) and the rule holds RAMP_KEEP_MS after the
-// last one (Vive drops out for 0.3..0.4 s on the ramp). Without Vive the front ToF works as before.
-constexpr double RAMP_END_M=0.40, RAMP_PAIR_M=0.30;
-constexpr uint32_t RAMP_PAIR_MS=300, RAMP_KEEP_MS=500;
-struct RampWatch {
-  double u=0,v=0;
-  uint32_t fixMs=0,onMs=0;
-  bool haveFix=false,on=false;
-  void reset(){haveFix=on=false;}
-  void fix(double fu,double fv,uint32_t ms){
-    if(fu>=ViveNav::RAMP_U || fv<=ViveNav::RAMP_V0+RAMP_END_M || fv>=ViveNav::RAMP_V1-RAMP_END_M)return;
-    if(haveFix && ms-fixMs<=RAMP_PAIR_MS && hypot(fu-u,fv-v)<=RAMP_PAIR_M){on=true;onMs=ms;}
-    u=fu;v=fv;fixMs=ms;haveFix=true;
-  }
-  bool ignoreFront(uint32_t ms)const{return on && ms-onMs<=RAMP_KEEP_MS;}
-} rampWatch;
 void finishRoute(const char* why){route.active=false;route.status=why;wallGoal.goal=-1;}
 uint32_t turnMs(){
   const bool turning=wall.state==SimpleWall::State::Corner || wall.state==SimpleWall::State::Nudge;
@@ -1322,15 +1302,14 @@ void serviceWallLap(){
       wall.jam(now);
     }
   }
-  // Vive: the place of the car for the scoring run's stop line and for the dead-point watch (not for steering).
+  // The wall-following lap uses the three ToF and the encoders only. Vive is read only on a scoring run
+  // (wallGoal), for its stop line and the dead-point watch; it never steers.
   uint16_t vx,vy;viveSnapshot(vx,vy);
   double fu=0,fv=0;
-  bool viveFix=ViveReceiver::frames!=navFrames && vx && vy;
+  bool viveFix=wallGoal.goal>=0 && ViveReceiver::frames!=navFrames && vx && vy;
   navFrames=ViveReceiver::frames;
   if(viveFix){ViveNav::toField(vx,vy,fu,fv);viveFix=ViveNav::onField(fu,fv);}
-  if(viveFix)rampWatch.fix(fu,fv,now);
   int frontMm=frontOk?navRange(front.mm):-1;
-  if(rampWatch.ignoreFront(now) && frontMm>=SimpleWall::FRONT_NEAR_MM)frontMm=-1;   // the floor seen from the ramp
   const bool forward=wall.state==SimpleWall::State::Follow || wall.state==SimpleWall::State::Convex;
   if(!forward)dead.restart(now);
   else if(viveFix && dead.fix(fu,fv,now)){
@@ -1739,7 +1718,7 @@ void handleRequest(){
     if(!wallRange(TofSensors::RIGHT_FRONT).ready(now)){   // the follower's reference; the other two may be missing
       beginResponse(409,"text/plain","Need a fresh right-front ToF sample");return;
     }
-    wall.start(now);dead=DeadPoint{};rampWatch.reset();
+    wall.start(now);dead=DeadPoint{};
     route.stalls[0]=route.stalls[1]=0;
     navMode=false;
     route.active=true;route.status="Simple: start";route.startMs=route.lastStepMs=now;
@@ -1798,7 +1777,7 @@ void handleRequest(){
       if(!wallRange(TofSensors::RIGHT_FRONT).ready(now)){
         beginResponse(409,"text/plain","Need a fresh right-front ToF sample");return;
       }
-      wall.start(now);dead=DeadPoint{};rampWatch.reset();
+      wall.start(now);dead=DeadPoint{};
       route.stalls[0]=route.stalls[1]=0;
       navMode=false;navStayArmed=false;navFrames=ViveReceiver::frames;navLift=NAV_LIFT_NONE;
       wallGoal=WallGoal{};wallGoal.goal=goal;
